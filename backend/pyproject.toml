@@ -1,0 +1,53 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "bcrypt<5",
+    "fastapi>=0.168.1",
+    "google-auth>=2.63.6",
+    "google-genai>=3.9.0",
+    "httpx>=0.29.0",
+    "jpholiday>=1.0.3",
+    "ldap3>=2.9.1",
+    "mcp>=2.3.0",
+    "openai>=3.69.0",
+    "opencv-python-headless>=5.1.0.95",
+    # 1.7.4 を最後に 5 年ほど開発が止まっていたが、PyPI の passlib は PEP 541 の移管申請（pypi/support#9290）で
+    # notypecheck/passlib（libpass として 1.7.5〜1.9.4 を出していたフォーク）の作者へ引き継がれ、1.9.5 から
+    # 再び passlib の名前でリリースされている。1.9.5 は Python 3.11 以上が必須。
+    "passlib[bcrypt]>=1.9.6",
+    "pdf2image>=1.17.1",
+    # 13.0.0 でレシート画像・PDF の解析経路に届く多数の脆弱性（EPS 経由の任意コード実行 CVE-2026-112900、TIFF/JPEG/BMP のヒープオーバーフロー、GIF/PDF の DoS など）が修正されている。
+    "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    # 2.15.0 で CVE-2026-101918（深くネストした JWT ペイロードで RecursionError が送出され DecodeError に包まれない）が修正されている。
+    "pyjwt[crypto]>=2.15.1",
+    "python-multipart>=0.0.34",
+    "requests>=2.34.2",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "sqlite-vec>=0.1.9",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+]
+
+[tool.ruff.lint]
+# ruff は既定ルールセットをバージョン間で変更することがあり（0.16 で B/UP/I/SIM 等が既定入り）、
+# 明示しないと ruff を上げただけで CI が落ちる。このプロジェクトが従来適用してきた
+# 範囲（pycodestyle のエラー + Pyflakes）を固定する。
+select = ["E4", "E7", "E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

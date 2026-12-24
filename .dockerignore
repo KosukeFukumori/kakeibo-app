@@ -1,0 +1,21 @@
+# backend の Docker ビルドコンテキストをリポジトリルートに広げたため、
+# ビルド不要な大きいディレクトリ・機密ファイルを除外する
+
+**/node_modules
+**/dist
+backend/.venv
+backend/data
+**/__pycache__
+**/*.pyc
+.venv
+
+**/.env
+**/.env.local
+**/*.db
+
+docs
+*.md
+
+.vscode
+.idea
+.DS_Store

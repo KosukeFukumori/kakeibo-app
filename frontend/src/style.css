@@ -1,0 +1,25 @@
+/* グローバルリセット・ベーススタイル */
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+/* フォーム要素の focus スタイル */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--theme-color, #1a56a0) !important;
+  box-shadow: 0 0 0 3px var(--theme-color-bg, #1a56a01a);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--theme-color, #1a56a0);
+  outline-offset: 2px;
+}
+
+#app {
+  max-width: 1280px;
+  margin: 0 auto;
+}

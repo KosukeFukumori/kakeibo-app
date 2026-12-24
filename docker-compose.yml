@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  backend:
+    # main への push ごとに CI が公開するイメージ。タグを sha-xxxxxxx にすると、そのコミットの版で動かせる
+    image: ghcr.io/kosukefukumori/kakeibo-app:${IMAGE_TAG:-latest}
+    # 手元のソースから作るとき（docker compose up --build）だけ使う
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - VITE_PDF_SUGGEST_CONCURRENCY=${VITE_PDF_SUGGEST_CONCURRENCY:-10}
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-80}:8000"
+    environment:
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - ENABLE_API_DOCS=${ENABLE_API_DOCS:-false}
+      - MIGRATION_BACKUP_ENABLED=${MIGRATION_BACKUP_ENABLED:-true}
+      - MIGRATION_BACKUP_KEEP=${MIGRATION_BACKUP_KEEP:-10}
+      - MIGRATION_BACKUP_DIR=${MIGRATION_BACKUP_DIR:-}
+      - LDAP_URL=${LDAP_URL:-}
+      - LDAP_BIND_DN=${LDAP_BIND_DN:-}
+      - LDAP_BIND_PASSWORD=${LDAP_BIND_PASSWORD:-}
+      - LDAP_USER_BASE_DN=${LDAP_USER_BASE_DN:-}
+      - LDAP_USER_ATTR=${LDAP_USER_ATTR:-}
+      - LDAP_TLS_VERIFY=${LDAP_TLS_VERIFY:-}
+    volumes:
+      - ./backend/data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

@@ -1,0 +1,56 @@
+/* デザイントークン — セマンティックCSS変数 */
+:root {
+  /* テーマカラー（口座ごとにJSで上書き） */
+  --theme-color: #1a56a0;
+  --theme-color-hover: #104a90;
+  --theme-color-dark: #0e3570;
+  --theme-color-bg: #1a56a01a;
+  --theme-color-border: #1a56a066;
+
+  /* セマンティックカラー */
+  --color-success: #059669;
+  --color-success-bg: #d1fae5;
+  --color-success-border: #a7f3d0;
+  --color-warning: #d97706;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #fde68a;
+  --color-danger: #dc2626;
+  --color-danger-bg: #fef2f2;
+  --color-danger-border: #fca5a5;
+  --color-info: #1d4ed8;
+  --color-info-bg: #eff6ff;
+  --color-info-border: #bfdbfe;
+
+  /* ニュートラルカラー */
+  --color-text-primary: #111827;
+  --color-text-secondary: #374151;
+  --color-text-muted: #6b7280;
+  --color-text-faint: #9ca3af;
+  --color-border: #e5e7eb;
+  --color-border-light: #f3f4f6;
+  --color-bg-page: #f3f4f6;
+  --color-bg-card: #ffffff;
+  --color-bg-subtle: #f9fafb;
+
+  /* 影 */
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.2);
+
+  /* 角丸 */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* トランジション */
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.2s ease;
+  --transition-slow: 0.3s ease;
+
+  /* Z-index レイヤー */
+  --z-sticky: 100;
+  --z-modal: 200;
+  --z-confirm: 300;
+  --z-toast: 400;
+}

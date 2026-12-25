@@ -28,6 +28,12 @@ services:
       - LDAP_USER_BASE_DN=${LDAP_USER_BASE_DN:-}
       - LDAP_USER_ATTR=${LDAP_USER_ATTR:-}
       - LDAP_TLS_VERIFY=${LDAP_TLS_VERIFY:-}
+      - OIDC_ISSUER=${OIDC_ISSUER:-}
+      - OIDC_CLIENT_ID=${OIDC_CLIENT_ID:-}
+      - OIDC_CLIENT_SECRET=${OIDC_CLIENT_SECRET:-}
+      - OIDC_REDIRECT_URI=${OIDC_REDIRECT_URI:-}
+      - OIDC_LABEL=${OIDC_LABEL:-}
+      - OIDC_USERNAME_CLAIM=${OIDC_USERNAME_CLAIM:-}
     volumes:
       - ./backend/data:/app/data
     healthcheck:

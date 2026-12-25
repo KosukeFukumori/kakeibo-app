@@ -2,9 +2,18 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { login as apiLogin, logout as apiLogout, setup as apiSetup } from '@/api/auth'
+import {
+  finishOidc,
+  login as apiLogin,
+  logout as apiLogout,
+  setup as apiSetup,
+  startOidc,
+} from '@/api/auth'
 import { fetchMe } from '@/api/users'
-import type { LoginRequest, SetupRequest } from '@/types'
+import type { LoginRequest, SetupRequest, TokenResponse } from '@/types'
+
+// SSO の画面へ移っている間、戻ってきたときに要る値を預けておく場所（このタブだけ）
+const OIDC_TRANSACTION_KEY = 'oidc_transaction'
 
 export const useAuthStore = defineStore('auth', () => {
   const isLoggedIn = ref<boolean>(!!localStorage.getItem('access_token'))
@@ -32,15 +41,37 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** 受け取ったトークンを保存し、ログイン済みにする */
+  async function applyTokens(tokens: TokenResponse): Promise<void> {
+    localStorage.setItem('access_token', tokens.access_token)
+    localStorage.setItem('refresh_token', tokens.refresh_token)
+    isLoggedIn.value = true
+    await fetchProfile()
+  }
+
   /** ログイン処理 */
   async function login(data: LoginRequest): Promise<void> {
     const tokens = await apiLogin(data)
-    localStorage.setItem('access_token', tokens.access_token)
-    localStorage.setItem('refresh_token', tokens.refresh_token)
     localStorage.setItem('username', data.username)
-    isLoggedIn.value = true
     username.value = data.username
-    await fetchProfile()
+    await applyTokens(tokens)
+  }
+
+  /** SSO の画面へ移動する */
+  async function startSso(): Promise<void> {
+    const { authorization_url, transaction } = await startOidc()
+    sessionStorage.setItem(OIDC_TRANSACTION_KEY, transaction)
+    window.location.assign(authorization_url)
+  }
+
+  /** SSO の画面から戻ってきたあとの処理。このタブで始めたログインでなければ false を返す */
+  async function finishSso(code: string, state: string): Promise<boolean> {
+    const transaction = sessionStorage.getItem(OIDC_TRANSACTION_KEY)
+    // 認可コードは1回しか使えないので、成否にかかわらず消す
+    sessionStorage.removeItem(OIDC_TRANSACTION_KEY)
+    if (!transaction) return false
+    await applyTokens(await finishOidc({ code, state, transaction }))
+    return true
   }
 
   /** 初回セットアップ処理 */
@@ -73,5 +104,5 @@ export const useAuthStore = defineStore('auth', () => {
     currentUserId.value = ''
   }
 
-  return { isLoggedIn, username, isAdmin, currentUserId, isLdapUser, login, setup, logout, fetchProfile }
+  return { isLoggedIn, username, isAdmin, currentUserId, isLdapUser, login, startSso, finishSso, setup, logout, fetchProfile }
 })

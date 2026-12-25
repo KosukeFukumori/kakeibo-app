@@ -23,15 +23,27 @@ from app.auth import (
 from app.database import get_db
 from app.models import Account, AccountUser, RefreshToken, User
 from app.schemas import (
+    AuthConfigResponse,
     ChangePasswordRequest,
     LoginRequest,
     LogoutRequest,
+    OidcCallbackRequest,
+    OidcStartResponse,
     RefreshRequest,
     SetupRequest,
     TokenResponse,
     UserResponse,
 )
 from app.services.ldap_directory import Directory, DirectoryError, get_directory
+from app.services.oidc_provider import (
+    OidcProvider,
+    OidcRejectedError,
+    OidcUnavailableError,
+    get_oidc_provider,
+    new_transaction,
+    open_transaction,
+    seal_transaction,
+)
 from app.services.user_admin import AUTH_LDAP
 
 logger = logging.getLogger(__name__)
@@ -43,6 +55,11 @@ LDAP_UNREACHABLE_DETAIL = (
 )
 LDAP_DISABLED_DETAIL = "LDAP が設定されていないので、このユーザーはログインできません"
 LDAP_PASSWORD_DETAIL = "LDAP のユーザーのパスワードは NAS で変えてください"
+OIDC_DISABLED_DETAIL = "SSO が設定されていません"
+OIDC_UNAVAILABLE_DETAIL = (
+    "SSO のサーバーで確かめられません。しばらくしてからやり直すか、パスワードでログインしてください"
+)
+OIDC_REJECTED_DETAIL = "ログインの有効期限が切れました。もう一度やり直してください"
 REFRESH_RACE_DETAIL = "このリフレッシュトークンは別のリクエストで更新済みです"
 
 # ローテーションで失効させてからこの秒数以内に同じトークンが届いたら、盗難ではなくタブ間の競合とみなす
@@ -144,6 +161,34 @@ async def _check_ldap_password(
         ) from e
 
 
+async def _find_ldap_user(db: AsyncSession, name: str) -> User | None:
+    """LDAP のユーザーを、大文字小文字を区別せずに探す（保存された表記が Taro でも、taro で入れる）"""
+    result = await db.execute(
+        select(User).where(
+            func.lower(User.username) == name.lower(),
+            User.auth == AUTH_LDAP,
+        )
+    )
+    return result.scalars().first()
+
+
+def _issue_tokens(db: AsyncSession, user: User) -> TokenResponse:
+    """ログインに成功したユーザーのトークンを発行する"""
+    refresh_token_str = create_refresh_token(user.id)
+    # リフレッシュトークンは DB には SHA-256 ハッシュのみ保存する
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(refresh_token_str),
+            expires_at=get_refresh_token_expire(),
+        )
+    )
+    return TokenResponse(
+        access_token=create_access_token(user.id),
+        refresh_token=refresh_token_str,
+    )
+
+
 @router.post("/login")
 async def login(
     request: LoginRequest,
@@ -154,14 +199,7 @@ async def login(
     result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
     if user is None:
-        # LDAP のユーザーは大文字小文字を区別せずに探す（保存された表記が Taro でも、taro で入れる）
-        result = await db.execute(
-            select(User).where(
-                func.lower(User.username) == request.username.lower(),
-                User.auth == AUTH_LDAP,
-            )
-        )
-        user = result.scalars().first()
+        user = await _find_ldap_user(db, request.username)
 
     if user is not None and user.auth == AUTH_LDAP:
         # LDAP のユーザーの hashed_password は空文字で、verify_password に渡すと例外になるので先に分岐する
@@ -179,21 +217,79 @@ async def login(
             detail="ユーザー名またはパスワードが正しくありません",
         )
 
-    access_token = create_access_token(user.id)
-    refresh_token_str = create_refresh_token(user.id)
+    return _issue_tokens(db, user)
 
-    # リフレッシュトークンは DB には SHA-256 ハッシュのみ保存する
-    refresh_token = RefreshToken(
-        user_id=user.id,
-        token_hash=hash_token(refresh_token_str),
-        expires_at=get_refresh_token_expire(),
-    )
-    db.add(refresh_token)
 
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token_str,
-    )
+@router.get("/config")
+async def auth_config(
+    oidc: OidcProvider | None = Depends(get_oidc_provider),
+) -> AuthConfigResponse:
+    """ログイン画面に出すログイン方法を返す（未ログインで呼べる）"""
+    return AuthConfigResponse(oidc_label=oidc.label if oidc is not None else None)
+
+
+@router.post("/oidc/start")
+async def oidc_start(
+    oidc: OidcProvider | None = Depends(get_oidc_provider),
+) -> OidcStartResponse:
+    """SSO でのログインを始める。
+
+    ブラウザは transaction をそのタブに保存してから authorization_url へ移動し、戻ってきたら /oidc/callback に渡す。
+    """
+    if oidc is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=OIDC_DISABLED_DETAIL
+        )
+    tx = new_transaction()
+    try:
+        url = await oidc.authorization_url(tx)
+    except OidcUnavailableError as e:
+        logger.warning("SSO でのログインを始められませんでした: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=OIDC_UNAVAILABLE_DETAIL,
+        ) from e
+    return OidcStartResponse(authorization_url=url, transaction=seal_transaction(tx))
+
+
+@router.post("/oidc/callback")
+async def oidc_callback(
+    request: OidcCallbackRequest,
+    db: AsyncSession = Depends(get_db),
+    oidc: OidcProvider | None = Depends(get_oidc_provider),
+) -> TokenResponse:
+    """SSO から戻ってきたブラウザの認可コードを引き換え、JWT を発行する。
+
+    ログインできるのは、LDAP の一覧で許可した人だけ。
+    同名でもローカルのユーザーには結び付けない（SSO 側で admin という名前を作られても、このアプリの admin にはなれない）。
+    """
+    if oidc is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=OIDC_DISABLED_DETAIL
+        )
+    try:
+        tx = open_transaction(request.transaction, request.state)
+        username = await oidc.fetch_username(request.code, tx)
+    except OidcRejectedError as e:
+        logger.warning("SSO でのログインを断りました: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=OIDC_REJECTED_DETAIL
+        ) from e
+    except OidcUnavailableError as e:
+        logger.warning("SSO でのログインを確かめられませんでした: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=OIDC_UNAVAILABLE_DETAIL,
+        ) from e
+
+    user = await _find_ldap_user(db, username)
+    if user is None:
+        logger.warning("SSO のユーザー %r は、ログインを許可されていません", username)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"「{username}」は、この家計簿へのログインを許可されていません。管理者に連絡してください",
+        )
+    return _issue_tokens(db, user)
 
 
 @router.post("/refresh")

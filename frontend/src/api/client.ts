@@ -8,6 +8,8 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || ''
 // タブをまたいでリフレッシュを1つずつ実行するためのロック名（Web Locks API）
 const REFRESH_LOCK_NAME = 'kakeibo-token-refresh'
 
+export const LOGIN_PATH = '/api/auth/login'
+
 export const apiClient: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
@@ -33,6 +35,10 @@ apiClient.interceptors.response.use(
     const originalRequest: AxiosRequestConfig & { _retry?: boolean } = error.config
 
     if (error.response?.status !== 401 || originalRequest._retry) {
+      return Promise.reject(error)
+    }
+    // ログインの 401 はパスワード違い。リフレッシュしようとすると画面が読み込み直され、エラーの表示が消えてしまう
+    if (originalRequest.url === LOGIN_PATH) {
       return Promise.reject(error)
     }
     originalRequest._retry = true

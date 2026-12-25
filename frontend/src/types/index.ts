@@ -21,6 +21,24 @@ export interface TokenResponse {
   token_type: string
 }
 
+/** ログイン画面に出すログイン方法 */
+export interface AuthConfig {
+  /** SSO のボタンの文字。SSO を使わないときは null */
+  oidc_label: string | null
+}
+
+export interface OidcStartResponse {
+  authorization_url: string
+  /** 戻ってきたときに、そのまま送り返す値 */
+  transaction: string
+}
+
+export interface OidcCallbackRequest {
+  code: string
+  state: string
+  transaction: string
+}
+
 export interface RefreshRequest {
   refresh_token: string
 }

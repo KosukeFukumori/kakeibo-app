@@ -1,7 +1,7 @@
 <template>
   <div class="ldap-panel">
     <p class="hint-text">
-      NAS の LDAP サーバーのユーザーのうち、チェックを入れた人が NAS のパスワードでログインできます。
+      NAS の LDAP サーバーのユーザーのうち、チェックを入れた人が NAS のパスワード（SSO を設定していれば SSO でも）でログインできます。
       管理者かどうか・使える口座は、このアプリで決めます。
     </p>
     <p class="server-info">接続先: {{ data.server }}</p>

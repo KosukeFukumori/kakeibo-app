@@ -3,7 +3,7 @@
     <div class="modal">
       <h3 class="modal-title">ローカルのユーザーに戻す</h3>
       <p class="hint-text">
-        「{{ user.username }}」は NAS のパスワードではログインできなくなり、ここで決めたパスワードでログインするようになります。
+        「{{ user.username }}」は NAS のパスワードや SSO ではログインできなくなり、ここで決めたパスワードでログインするようになります。
         取引・口座の紐付け・APIキーはそのまま残ります。ログイン中の端末以外は、いったんログインが切れます。
       </p>
       <form class="form" @submit.prevent="handleSubmit">

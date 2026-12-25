@@ -159,6 +159,29 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class AuthConfigResponse(BaseModel):
+    """ログイン画面に出すログイン方法"""
+
+    # SSO のボタンの文字。SSO を使わないときは None
+    oidc_label: str | None
+
+
+class OidcStartResponse(BaseModel):
+    """SSO でのログインの開始"""
+
+    authorization_url: str
+    # 戻ってきたときに /oidc/callback へそのまま渡す値（署名つき）
+    transaction: str
+
+
+class OidcCallbackRequest(BaseModel):
+    """SSO から戻ってきたブラウザが送る値"""
+
+    code: str = Field(min_length=1)
+    state: str = Field(min_length=1)
+    transaction: str = Field(min_length=1)
+
+
 class RefreshRequest(BaseModel):
     """リフレッシュトークンリクエスト"""
 

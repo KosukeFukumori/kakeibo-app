@@ -21,6 +21,7 @@ from app.routers import (accounts, api_keys, app_settings, auth, balance,
                          users)
 from app.seed import run_seed
 from app.services.ldap_directory import ldap_settings
+from app.services.oidc_provider import oidc_settings
 
 logging.basicConfig(
     level=logging.INFO,
@@ -31,10 +32,14 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """アプリ起動時・終了時の処理"""
-    # LDAP の設定の不足は、ログインされてから気付くのではなく起動時にエラーにする
+    # LDAP と SSO の設定の不足は、ログインされてから気付くのではなく起動時にエラーにする
     ldap = ldap_settings()
     logging.getLogger(__name__).info(
         "LDAP ログイン: %s", f"有効 ({ldap.url})" if ldap else "無効"
+    )
+    oidc = oidc_settings()
+    logging.getLogger(__name__).info(
+        "SSO ログイン: %s", f"有効 ({oidc.issuer})" if oidc else "無効"
     )
 
     # テーブルを作成

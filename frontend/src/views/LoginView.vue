@@ -2,7 +2,6 @@
   <div class="login-page">
     <div class="login-card">
       <h1 class="app-title">家計簿</h1>
-      <p class="app-subtitle">夫婦の家計を一元管理</p>
 
       <!-- セットアップフォーム（初回） -->
       <form v-if="isSetupMode" class="form" @submit.prevent="handleSetup">
@@ -47,8 +46,21 @@
         </button>
       </form>
 
+      <!-- SSO でのログイン（設定されているとき） -->
+      <div v-else-if="ssoLabel && !showPasswordForm" class="form">
+        <p v-if="errorMessage" class="error-msg">{{ errorMessage }}</p>
+
+        <button type="button" class="btn-submit" :disabled="isLoading" @click="handleSso">
+          {{ isLoading ? '移動中...' : ssoLabel }}
+        </button>
+
+        <button type="button" class="btn-link" @click="switchForm(true)">
+          パスワードでログイン
+        </button>
+      </div>
+
       <!-- ログインフォーム -->
-      <form v-else class="form" @submit.prevent="handleLogin">
+      <form v-else-if="isConfigLoaded" class="form" @submit.prevent="handleLogin">
         <h2 class="form-title">ログイン</h2>
 
         <div class="form-group">
@@ -84,7 +96,10 @@
           {{ isLoading ? 'ログイン中...' : 'ログイン' }}
         </button>
 
-        <button type="button" class="btn-link" @click="isSetupMode = true">
+        <button v-if="ssoLabel" type="button" class="btn-link" @click="switchForm(false)">
+          {{ ssoLabel }}
+        </button>
+        <button v-else type="button" class="btn-link" @click="isSetupMode = true">
           初回セットアップはこちら
         </button>
       </form>
@@ -93,8 +108,9 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { fetchAuthConfig } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
@@ -103,6 +119,48 @@ const router = useRouter()
 const isSetupMode = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
+// SSO のボタンの文字。SSO を使わないときは null
+const ssoLabel = ref<string | null>(null)
+const showPasswordForm = ref(false)
+// ログイン方法が分かるまで、パスワードの欄を一瞬だけ出さないようにする
+const isConfigLoaded = ref(false)
+
+onMounted(async () => {
+  window.addEventListener('pageshow', handlePageShow)
+  try {
+    ssoLabel.value = (await fetchAuthConfig()).oidc_label
+  } catch {
+    // 取得できないときは、パスワードの欄を出す
+  } finally {
+    isConfigLoaded.value = true
+  }
+})
+
+onBeforeUnmount(() => window.removeEventListener('pageshow', handlePageShow))
+
+/** SSO の画面からブラウザの「戻る」で復元されたとき、ボタンが「移動中...」のまま残らないようにする */
+function handlePageShow(event: PageTransitionEvent): void {
+  if (event.persisted) isLoading.value = false
+}
+
+function switchForm(password: boolean): void {
+  showPasswordForm.value = password
+  errorMessage.value = ''
+}
+
+async function handleSso(): Promise<void> {
+  isLoading.value = true
+  errorMessage.value = ''
+  try {
+    await authStore.startSso()
+    // このあと SSO の画面へ移るので、ボタンは押せないままにする
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { detail?: string } } }
+    errorMessage.value =
+      err.response?.data?.detail ?? 'ログインを始められませんでした。サーバーが起動しているか確認してください。'
+    isLoading.value = false
+  }
+}
 
 const loginForm = reactive({
   username: '',
@@ -185,15 +243,8 @@ async function handleSetup(): Promise<void> {
   font-size: 1.75rem;
   font-weight: 800;
   color: #1a56a0;
-  margin: 0;
+  margin: 0 0 1.5rem;
   text-align: center;
-}
-
-.app-subtitle {
-  font-size: 0.875rem;
-  color: #6b7280;
-  text-align: center;
-  margin: 0.25rem 0 1.5rem;
 }
 
 .form-title {

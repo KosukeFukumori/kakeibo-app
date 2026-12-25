@@ -11,6 +11,13 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: false },
   },
   {
+    // SSO の画面から戻ってくる先（SSO のサーバーに登録する URL なので、変えるときは両方を変える）
+    path: '/login/sso',
+    name: 'SsoCallback',
+    component: () => import('@/views/SsoCallbackView.vue'),
+    meta: { requiresAuth: false },
+  },
+  {
     path: '/',
     name: 'Dashboard',
     component: () => import('@/views/DashboardView.vue'),

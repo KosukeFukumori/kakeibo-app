@@ -22,7 +22,7 @@ backend/
     migration_runner.py  # migrations/ 内の SQL を自動適用
     seed.py              # 初期データ投入
     routers/             # エンドポイント（transactions/ はパッケージ）
-    services/            # ビジネスロジック（決済日計算、Embedding、LDAP 照合、ユーザー削除 等）
+    services/            # ビジネスロジック（決済日計算、Embedding、LDAP 照合、SSO、ユーザー削除 等）
     utils/               # 共通ユーティリティ（date_utils 等）
   migrations/            # SQL マイグレーションファイル（連番）
   data/                  # SQLite DB ファイル格納先
@@ -91,6 +91,7 @@ LLM の既定プロンプト（`DEFAULT_*_PROMPT`）には一般的な指示だ�
 - **マイグレーション**: `migrations/` 内の SQL ファイルをアプリ起動時に自動適用。未適用分があるときは適用前に DB のバックアップを `data/backups/` へ取得する（`app/db_backup.py`）
 - **認証**: JWT (access 30分 + refresh) + API キー (`kk_` プレフィックス)
 - **LDAP ログイン**: `users.auth` が `local` ならこのアプリの `hashed_password`、`ldap`（`hashed_password` は空文字）なら NAS の LDAP サーバーにその人として bind して照合する。`LDAP_URL` が空なら無効。接続層は `services/ldap_directory.py`（ldap3 は同期なので `asyncio.to_thread` で呼び、テストでは依存関数 `get_directory` を差し替える）。LDAP が使えないときのログインは 401 ではなく 503。同名のローカルユーザーは `id` とデータを保ったまま LDAP に切り替え、大文字小文字は区別せずに同名とみなす。ユーザー削除は `services/user_admin.py` の共通関数を通し、取引を持つユーザーは 409、`auth='local'` の管理者は最低1人残す。
+- **SSO ログイン**: OpenID Connect の認可コードフロー（PKCE）。`OIDC_ISSUER` が空なら無効。サーバーとのやり取りは `services/oidc_provider.py`（テストでは依存関数 `get_oidc_provider` を差し替える）。ログインできるのは `users.auth` が `ldap` のユーザーだけで、`local` のユーザーには同名でも結び付けない。state・nonce・PKCE の値は、サーバーに保存せず、署名してブラウザの sessionStorage に預ける。戻り先は SPA の `/login/sso` で、そこから `/api/auth/oidc/callback` を呼ぶ。失敗は 400（やり直し）・403（許可されていない）・503（確かめられない）で返し、401 は使わない（フロントの axios が 401 をトークン切れとして扱うため）。
 
 ## 日本語テキストの書き方
 

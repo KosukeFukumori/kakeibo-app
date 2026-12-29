@@ -6,10 +6,10 @@ import jwt
 import pytest
 from fastapi import HTTPException
 
-from app.auth import (ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, SECRET_KEY,
-                      create_access_token, create_refresh_token, decode_token,
-                      get_refresh_token_expire, hash_password, hash_token,
-                      verify_password)
+from app.auth import (ACCESS_TOKEN_EXPIRE_MINUTES, ALGORITHM, BCRYPT_MAX_BYTES,
+                      SECRET_KEY, create_access_token, create_refresh_token,
+                      decode_token, get_refresh_token_expire, hash_password,
+                      hash_token, verify_password)
 
 
 class TestPasswordHashing:
@@ -25,6 +25,44 @@ class TestPasswordHashing:
     def test_hash_is_salted(self) -> None:
         """同じパスワードでも毎回異なるハッシュになる（レインボーテーブル耐性）"""
         assert hash_password("s3cret-pw") != hash_password("s3cret-pw")
+
+
+class TestBcryptLengthLimit:
+    """72 バイトを超えるパスワードの扱い。
+
+    bcrypt 5.0.0 から 72 バイト超の入力が ValueError になったため、app.auth が先頭 72 バイトへ切り詰めている。
+    bcrypt 4.x の暗黙の切り詰めと同じ結果になり、既存ユーザーのハッシュを壊さないことを確かめる。
+    """
+
+    def test_hashes_password_longer_than_72_bytes(self) -> None:
+        """72 バイトを超えても例外にならずハッシュ化・検証できる"""
+        password = "a" * 100
+        assert verify_password(password, hash_password(password)) is True
+
+    def test_hashes_multibyte_password_longer_than_72_bytes(self) -> None:
+        """マルチバイト文字の途中で切れる長さでも例外にならない（"パ" は UTF-8 で 3 バイト）"""
+        password = "a" + "パ" * 30
+        assert len(password.encode("utf-8")) > BCRYPT_MAX_BYTES
+        assert verify_password(password, hash_password(password)) is True
+
+    def test_truncates_to_72_bytes(self) -> None:
+        """72 バイト目以降の違いは無視される（bcrypt アルゴリズム本来の挙動）"""
+        hashed = hash_password("a" * 72 + "xxx")
+        assert verify_password("a" * 72, hashed) is True
+        assert verify_password("a" * 72 + "yyy", hashed) is True
+
+    def test_still_rejects_wrong_password_within_72_bytes(self) -> None:
+        """切り詰めても 72 バイト以内の違いは検出する"""
+        assert verify_password("b" + "a" * 99, hash_password("a" * 100)) is False
+
+    def test_verifies_hash_created_by_bcrypt4_truncation(self) -> None:
+        """bcrypt 4.x が暗黙に切り詰めて作ったハッシュをそのまま検証できる。
+
+        bcrypt 4.3.0 + passlib 1.9.6 で "パスワード" * 10（150 バイト）から生成したハッシュ。
+        """
+        legacy_hash = "$2b$12$nOpZQ3n2.MU059e58T0JTerA7Ea2hC43iPSVDLmx4ajCyv0Lk5JYK"
+        assert verify_password("パスワード" * 10, legacy_hash) is True
+        assert verify_password("ちがうパスワード", legacy_hash) is False
 
 
 class TestHashToken:

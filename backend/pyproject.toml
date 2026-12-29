@@ -6,15 +6,17 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "aiosqlite>=0.22.1",
-    "bcrypt<5",
-    "fastapi>=0.168.1",
-    "google-auth>=2.63.6",
-    "google-genai>=3.9.0",
+    # 5.0.0 から 72 バイトを超えるパスワードが ValueError になった（従来は黙って切り詰めていた）。
+    # app/auth.py が bcrypt に渡す前に UTF-8 の先頭 72 バイトへ明示的に切り詰めるため、従来のハッシュもそのまま検証できる。
+    "bcrypt>=5.1.0",
+    "fastapi>=0.170.1",
+    "google-auth>=2.63.7",
+    "google-genai>=3.12.0",
     "httpx>=0.29.0",
     "jpholiday>=1.0.3",
     "ldap3>=2.9.1",
-    "mcp>=2.3.0",
-    "openai>=3.69.0",
+    "mcp>=2.4.1",
+    "openai>=3.76.1",
     "opencv-python-headless>=5.1.0.95",
     # 1.7.4 を最後に 5 年ほど開発が止まっていたが、PyPI の passlib は PEP 541 の移管申請（pypi/support#9290）で
     # notypecheck/passlib（libpass として 1.7.5〜1.9.4 を出していたフォーク）の作者へ引き継がれ、1.9.5 から
@@ -26,11 +28,11 @@ dependencies = [
     "pydantic>=2.14.4",
     # 2.15.0 で CVE-2026-101918（深くネストした JWT ペイロードで RecursionError が送出され DecodeError に包まれない）が修正されている。
     "pyjwt[crypto]>=2.15.1",
-    "python-multipart>=0.0.34",
+    "python-multipart>=0.0.37",
     "requests>=2.34.2",
     "sqlalchemy[asyncio]>=2.1.10",
     "sqlite-vec>=0.1.9",
-    "uvicorn[standard]>=0.57.0",
+    "uvicorn[standard]>=0.58.0",
 ]
 
 [dependency-groups]

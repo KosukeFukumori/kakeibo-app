@@ -34,15 +34,28 @@ REFRESH_TOKEN_EXPIRE_DAYS = 36500  # 実質無制限（約100年）
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer_scheme = HTTPBearer()
 
+# bcrypt アルゴリズムはパスワードの先頭 72 バイトしか使わない。
+BCRYPT_MAX_BYTES = 72
+
+
+def _truncate_for_bcrypt(password: str) -> bytes:
+    """bcrypt に渡すパスワードを UTF-8 の先頭 72 バイトへ切り詰める。
+
+    bcrypt 4.x は 72 バイトを超える入力を黙って切り詰めていたが、5.0.0 からは ValueError を送出するようになった。
+    既存ユーザーのハッシュは切り詰められた先頭 72 バイトから作られているため、ハッシュ化と検証の両方で同じ切り詰めを行わないと、長いパスワードのユーザーがログインできなくなる。
+    マルチバイト文字の途中で切れた不正な UTF-8 バイト列もそのまま渡す。bcrypt はバイト列として扱うので、4.x が内部で行っていた切り詰めと同じ結果になる。
+    """
+    return password.encode("utf-8")[:BCRYPT_MAX_BYTES]
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """パスワードを検証する"""
-    return pwd_context.verify(plain_password, hashed_password)
+    return pwd_context.verify(_truncate_for_bcrypt(plain_password), hashed_password)
 
 
 def hash_password(password: str) -> str:
     """パスワードをハッシュ化する"""
-    return pwd_context.hash(password)
+    return pwd_context.hash(_truncate_for_bcrypt(password))
 
 
 def _new_jti() -> str:
